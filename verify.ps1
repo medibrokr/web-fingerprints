@@ -8,11 +8,11 @@ $e = if ($Fp) { $list | Where-Object { $_.fp.StartsWith($Fp.Replace(" ", "").ToL
 if (-not $e) { Write-Host "그 판을 list.json 에서 찾지 못했습니다: $Fp"; exit 1 }
 Write-Host "견줄 판: $($e.fp.Substring(0, 12)) · $($e.at) · $($e.note)"
 $sha = [Security.Cryptography.SHA256]::Create()
-function H([byte[]]$b) { ([BitConverter]::ToString($sha.ComputeHash($b)) -replace "-", "").ToLower() }
+function Get-Sha256Hex([byte[]]$b) { ([BitConverter]::ToString($sha.ComputeHash($b)) -replace "-", "").ToLower() }
 # 1) 판 지문이 파일 목록에서 바르게 나왔는지
 $keys = [string[]]@($e.files.PSObject.Properties | ForEach-Object { $_.Name }); [Array]::Sort($keys, [StringComparer]::Ordinal)
 $text = ($keys | ForEach-Object { "$_ $($e.files.$_)`n" }) -join ""
-$ok = (H ([Text.Encoding]::UTF8.GetBytes($text))) -eq $e.fp
+$ok = (Get-Sha256Hex ([Text.Encoding]::UTF8.GetBytes($text))) -eq $e.fp
 Write-Host ("판 지문 다시 셈: " + $(if ($ok) { "같음" } else { "다름!" }))
 # 2) 지금 사이트가 알리는 판
 $bad = 0
@@ -25,9 +25,9 @@ foreach ($k in $keys) {
     if ($k.StartsWith("engine/") -or $k -eq "_headers" -or $k -eq "_redirects") { Write-Host ("  건너뜀  " + $k); continue }
     try {
         $b = (Invoke-WebRequest -UseBasicParsing "$Site/$k" -Headers @{ "Cache-Control" = "no-cache" }).RawContentStream.ToArray()
-        $h = H $b
+        $h = Get-Sha256Hex $b
         if ($h -eq $e.files.$k) { Write-Host ("  같음    " + $k) } else { $bad++; Write-Host ("  다름!   " + $k + "  받은 것 " + $h) }
     } catch { $bad++; Write-Host ("  못 받음 " + $k + "  " + $_.Exception.Message) }
 }
 $sha.Dispose()
-if (-not $ok -or $bad) { Write-Host "결과: 다른 곳이 있습니다($bad개)."; exit 1 } else { Write-Host "결과: 모두 같습니다." }
+if (-not $ok -or $bad) { Write-Host "결과: 다른 곳이 있습니다($($bad)개)."; exit 1 } else { Write-Host "결과: 모두 같습니다." }
